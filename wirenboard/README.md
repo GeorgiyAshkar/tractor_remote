@@ -1,6 +1,6 @@
 # Wiren Board 7: native HN1594 port (development)
 
-See [PLAN_RU.md](PLAN_RU.md) for progress and acceptance gates. This branch currently provides OFFLINE encoding, mock register initialization, passive diagnostics, a Linux idle-only SPI/GPIO probe and a deterministic offline state-machine simulator. No live transmission or device-tree changes are implemented. The original RF-Nano and macOS path remains unchanged.
+See [PLAN_RU.md](PLAN_RU.md) for progress and acceptance gates. This branch currently provides OFFLINE encoding, mock register initialization, passive diagnostics, a Linux idle-only SPI/GPIO probe and a deterministic offline state-machine simulator, a monotonic native simulator process and an experimental integration with the existing localhost web UI. No live transmission or device-tree changes are implemented. The original RF-Nano and macOS path remains unchanged.
 
 ## Inventory on WB7
 Clone this branch, then run:
@@ -52,3 +52,24 @@ printf 'STATE\nARM LF f6 1234abcd\nFIRE 1234abcd\nTICK 5000\nSTATE\nTICK 100000\
 The simulator compiles the exact existing Arduino `.ino` using its test support (`TRACTOR_TX_NATIVE`) and shared encoder. It does not open hardware, use real time, or write persistent counters. `TICK N` advances virtual microseconds by N (0–6000000) with no catch-up loop; `STATE` returns simulated state; `FAULT power`, `FAULT queue`, `FAULT stuck` inject failures. Other lines enter the existing firmware command parser. `SIM_END` delimits a trace response. A simulated READY/START/DONE is not actual hardware telemetry. Do not use this trace executable as the production Controller transport. The future production adapter needs monotonic time, bounded IPC, and independently verified hardware shutdown.
 
 All 8 new unittest tests passed on Linux x86_64 (source Git blob SHA verified for the two new files and five Arduino dependencies). Tested normal stop, arm expiry, wrong/reused tokens, heartbeat loss, all three simulated radio failures, delayed scheduling without catch-up, full 200-frame burst and invalid input. This is not a hardware, RF or real-time timing validation.
+
+## Native simulation process and experimental web integration
+
+From the repository root, with Python 3.9+ and a C++11 compiler:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/native/simulate_daemon.cpp -o /tmp/wb7-sim-daemon
+python3 -B wirenboard/tests/test_sim_transport.py -v
+python3 -B wirenboard/tests/test_simulated_web.py -v
+python3 -B -m wirenboard.simulated_web --binary /tmp/wb7-sim-daemon --port 8766
+```
+
+Open `http://127.0.0.1:8766`. Use a locally built trusted simulator binary. It is the existing demo UI and API, using an independently clocked C++ process over nonblocking pipes instead of DemoSerial. The launcher binds only to localhost and does not accept a persistent counter file or a serial device. It does not use SPI, GPIO, USB or RF; the board readiness and transmission status are simulated. `Controller` rejects custom demo transport with hardware mode, a state file, a store factory or a serial port. The existing Arduino launch path remains unchanged.
+
+The native process requires `--simulate`, uses steady_clock and poll, reads bounded input, does not catch up missed frames, and stops simulated operations on heartbeat expiry even when Python is not polling. The transport requires a simulation marker before forwarding motion commands and bounds IPC and shutdown. Neither this marker nor the simulation is a proof of physical radio safety. The native process is not a production radio driver.
+
+Verified on Linux x86_64: 8 deterministic trace tests and 6 IPC tests (all 14 passed). The four HTTP integration tests are written but not yet run because full checkout in the test environment failed DNS resolution. ARM build, actual WB7, real-time scheduling and RF tests are still pending. To run all Python WB7 suites after checkout:
+
+```sh
+python3 -B -m unittest discover -s wirenboard/tests -p 'test_*.py' -v
+```
