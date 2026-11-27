@@ -176,3 +176,14 @@ python3 -B wirenboard/run_checks.py --json-report wb7-regression.json
 Core is deliberately limited to the encoder, deterministic simulator, IPC, fake-controller MQTT tests, package fixtures, bounded TX and firmware/TX integration, plus shell syntax checks for install/remove. Full also runs idle probe, HTTP, private-broker MQTT E2E, original Arduino firmware boundary tests, legacy web/frontend/packet/capture tests, systemd verification and actual checkout packaging. Install g++, clang, Mosquitto, Paho MQTT, a JavaScriptCore CLI (`jsc`) and systemd-analyze for Full. The runner treats skipped or empty unittest suites as failures rather than silently passing them; missing files/dependencies therefore fail the relevant stage. Neither mode performs privileged installation or hardware transmission.
 
 The Core run on the restored Linux x86_64 subset passed all 17 stages (29 Python unittest, 21 C++ mock scenarios plus compilation/shell stages). GitHub Actions workflow `.github/workflows/wb7-regression.yml` is configured to run Full on pushes to `feature/wirenboard7` or manual dispatch, with JSON report artifact. CI execution result is not yet verified. The initial locally tested runner SHA matched GitHub; an additional Full-only original Arduino test stage was subsequently added. Full checkout, physical WB7/ARM and RF validation remain pending.
+
+## Hardware inventory profile (iteration 10)
+
+See [FIRST_BRINGUP_RU.md](FIRST_BRINGUP_RU.md) for staged board inventory, profile filling and commissioning gates. Start with `sh wirenboard/diagnose.sh`. The template `config/hardware.example.json` is deliberately incomplete; copy to a local file and fill only from verified board documentation and inspection. The validator never enables transmission:
+
+```sh
+python3 -B wirenboard/hardware_profile.py hardware.local.json
+python3 -B wirenboard/hardware_profile.py hardware.local.json --inspect
+```
+
+Without `--inspect` only JSON/schema is checked. With it, the validator compares the model, SPI sysfs target and device number, GPIO chip/label/line and occupancy using read-only GPIO ABI v1 metadata ioctls. No SPI open, GPIO line request or RF operation. A successful `metadata-match` is not pinmux, electrical, exclusive-ownership or safety approval, and `tx_authorized` is always false. Physical board identity and ABI compatibility remain unverified. Seven new unittest tests passed and Core now passes 18/18 stages on the restored Linux x86_64 subset. The cloud Full push-run outcome remains unavailable through the PR-filtered workflow query.
