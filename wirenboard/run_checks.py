@@ -11,7 +11,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_PY = ('native_encoder', 'simulator', 'sim_transport', 'mqtt_device', 'package_demo')
+CORE_PY = ('native_encoder', 'simulator', 'sim_transport', 'mqtt_device', 'package_demo', 'hardware_profile')
 FULL_PY = ('idle_probe', 'simulated_web', 'mqtt_e2e')
 SCENARIOS = ('normal', 'heartbeat', 'warming', 'ce_delay', 'completion_delay', 'full', 'deadline')
 
