@@ -278,12 +278,17 @@ class DemoSerial:
 class Controller:
     def __init__(self, mode="hardware", state_file=None, serial_port=None,
                  clock=time.monotonic, port_finder=discover_ports, transport_factory=UsbSerial,
-                 store_factory=None, nonce_factory=None, startup_delay=1.8):
+                 store_factory=None, nonce_factory=None, startup_delay=1.8,
+                 demo_transport_factory=None):
         if mode not in ("hardware", "demo"):
             raise ValueError("mode must be hardware or demo")
         if (mode == "demo" and state_file is not None
                 and Path(state_file).resolve() == (ROOT / "web_control/runtime/state.json").resolve()):
             raise ValueError("Demo mode requires an independent counter file")
+        if demo_transport_factory is not None and (mode != "demo" or state_file is not None
+                                                   or store_factory is not None or serial_port is not None):
+            raise ValueError("Custom demo transport requires demo mode and memory-only counters")
+        self.demo_transport_factory = demo_transport_factory
         self.mode, self.clock = mode, clock
         self.state_file, self.serial_port = state_file, serial_port
         self.port_finder, self.transport_factory = port_finder, transport_factory
@@ -294,7 +299,8 @@ class Controller:
         self.wake, self.shutdown = threading.Event(), threading.Event()
         self.thread = None
         self.events, self.event_id = deque(maxlen=80), 0
-        self.board = {"state": "missing", "message": "Ищем RF-Nano по USB…", "token": secrets.token_hex(16)}
+        self.board = {"state": "missing", "message": "Запускаем нативный симулятор WB7…" if demo_transport_factory
+                      else "Ищем RF-Nano по USB…", "token": secrets.token_hex(16)}
         self.confirmed = False
         self.owner = self.action = None
         self.lease_until, self.revision = 0, 0
@@ -474,7 +480,8 @@ class Controller:
                 self._board("missing", "Демонстрационная плата отключена")
                 return
             port = "demo"
-            transport = DemoSerial(self.clock)
+            factory = self.demo_transport_factory or DemoSerial
+            transport = factory(self.clock)
         else:
             ports = self.port_finder()
             if self.serial_port:
@@ -491,7 +498,8 @@ class Controller:
         self.board["token"] = secrets.token_hex(16)
         self.confirmed = False
         self._clear_hold()
-        self._board("connecting", "Подключаем RF-Nano…", port)
+        self._board("connecting", "Подключаем нативный симулятор WB7…" if self.demo_transport_factory
+                    else "Подключаем RF-Nano…", port)
         self.phase = "handshake"
         self.hello_at, self.hello_sent = now + self.startup_delay, False
         self.phase_deadline = self.hello_at + 1.2
@@ -548,7 +556,8 @@ class Controller:
                     return
                 self.store = self._make_store()  # Serial exclusivity is already held.
                 self._idle()
-                self._board("ready", "RF-Nano подключён")
+                self._board("ready", "Нативный симулятор WB7 (RF выключено)" if self.demo_transport_factory
+                            else "RF-Nano подключён")
             elif kind == "ERR":
                 self._close_connection("firmware_required", "Нужна прошивка веб-пульта")
             return
