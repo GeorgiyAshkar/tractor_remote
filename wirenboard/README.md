@@ -1,6 +1,6 @@
 # Wiren Board 7: native HN1594 port (development)
 
-See [PLAN_RU.md](PLAN_RU.md) for progress and acceptance gates. This branch currently provides OFFLINE encoding, mock register initialization, passive diagnostics and a Linux idle-only SPI/GPIO probe. No live transmission or device-tree changes are implemented. The original RF-Nano and macOS path remains unchanged.
+See [PLAN_RU.md](PLAN_RU.md) for progress and acceptance gates. This branch currently provides OFFLINE encoding, mock register initialization, passive diagnostics, a Linux idle-only SPI/GPIO probe and a deterministic offline state-machine simulator. No live transmission or device-tree changes are implemented. The original RF-Nano and macOS path remains unchanged.
 
 ## Inventory on WB7
 Clone this branch, then run:
@@ -40,3 +40,15 @@ python3 -B wirenboard/tests/test_idle_probe.py -v
 Build and tests need Linux UAPI headers and a C++11 compiler; no libgpiod library is needed. This uses GPIO character-device ABI v1, subject to kernel support on the actual controller. The probe requires explicit verified wiring, SPI character-device path, GPIO chip path and line offset; there are no board-specific defaults. **Do not run the hardware probe until the WB7 revision, unused pinmux, supply/logic levels, CE pulldown, and exclusive access have been verified.** Its invocation contract is `probe_idle --verified-wiring SPI_DEVICE GPIO_CHIP CE_OFFSET` (replace each placeholder with verified values). The program writes the idle register configuration, not a read-only inventory; use `diagnose.sh` for inventory. No CE-high or TX payload operation exists. It checks register readback and final CONFIG=0x70 and TX_EMPTY. Advisory flock is not a hardware isolation mechanism. If cleanup fails, disconnect radio power. An external CE pulldown is required when the GPIO is released. No live RF or physical WB7 test has been performed.
 
 The x86_64 build and two offline unittest tests passed (seven argument/missing-device cases); this does not demonstrate successful hardware ioctl operations.
+
+## Deterministic native simulator
+
+```sh
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/native/simulate_controller.cpp -o /tmp/wb7-simulator
+python3 -B wirenboard/tests/test_simulator.py -v
+printf 'STATE\nARM LF f6 1234abcd\nFIRE 1234abcd\nTICK 5000\nSTATE\nTICK 100000\nSTATE\n' | /tmp/wb7-simulator --simulate
+```
+
+The simulator compiles the exact existing Arduino `.ino` using its test support (`TRACTOR_TX_NATIVE`) and shared encoder. It does not open hardware, use real time, or write persistent counters. `TICK N` advances virtual microseconds by N (0–6000000) with no catch-up loop; `STATE` returns simulated state; `FAULT power`, `FAULT queue`, `FAULT stuck` inject failures. Other lines enter the existing firmware command parser. `SIM_END` delimits a trace response. A simulated READY/START/DONE is not actual hardware telemetry. Do not use this trace executable as the production Controller transport. The future production adapter needs monotonic time, bounded IPC, and independently verified hardware shutdown.
+
+All 8 new unittest tests passed on Linux x86_64 (source Git blob SHA verified for the two new files and five Arduino dependencies). Tested normal stop, arm expiry, wrong/reused tokens, heartbeat loss, all three simulated radio failures, delayed scheduling without catch-up, full 200-frame burst and invalid input. This is not a hardware, RF or real-time timing validation.
