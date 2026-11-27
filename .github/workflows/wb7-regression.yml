@@ -1,0 +1,31 @@
+name: WB7 offline regression
+
+on:
+  push:
+    branches: [feature/wirenboard7]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ clang mosquitto python3-paho-mqtt libjavascriptcoregtk-4.1-bin
+      - name: Run strict full regression (no RF)
+        run: /usr/bin/python3 -B wirenboard/run_checks.py --json-report wb7-regression.json
+      - name: Save regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wb7-regression
+          path: wb7-regression.json
+          if-no-files-found: warn
