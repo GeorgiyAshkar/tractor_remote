@@ -1,4 +1,5 @@
 """WB MQTT device contract, strictly for the native RF-disabled demo."""
+import json
 import secrets
 import time
 
@@ -37,13 +38,16 @@ def command_topics():
 
 
 def metadata():
-    yield DEVICE + "/meta/name", "Huina HN1594 — SIMULATION (RF disabled)"
+    title = "Huina HN1594 — SIMULATION (RF disabled)"
+    yield DEVICE + "/meta", json.dumps({"driver": "tractor-wb7-demo", "title": {"en": title, "ru": title}}, ensure_ascii=False)
+    yield DEVICE + "/meta/name", title
     for order, (key, (kind, readonly, label)) in enumerate(CELLS.items(), 1):
+        yield topic(key) + "/meta", json.dumps({"type": kind, "readonly": readonly, "order": order,
+                                                  "title": {"en": key, "ru": label}}, ensure_ascii=False)
         base = topic(key) + "/meta/"
         yield base + "type", kind
         yield base + "readonly", "1" if readonly else "0"
         yield base + "order", str(order)
-        yield base + "name", label
 
 
 class DemoBridge:
