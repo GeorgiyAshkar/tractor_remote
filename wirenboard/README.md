@@ -104,3 +104,35 @@ Read-only controls: `online`, `mode`, `ready`, `active`, `last_action`, `error`.
 The bridge rejects hardware mode and persistent counters. Each button requests one 200 ms simulated control lease (release at deadline; inherited 350 ms Controller expiry is a fallback), not an exact physical motion duration. No renewal or overlap; web ownership is not preempted except explicit global STOP. MQTT enable is separate from web enable, tied to the current board token, and is cleared on disconnect/reconnect, STOP or board change. Enabling MQTT also confirms the shared demo power. Disabling MQTT only releases its own operation; it does not disable an independent web owner. Clean session, QoS 0 commands, no automatic reconnect. The launcher is intentionally demo only. MQTT 3.1.1 retain/dup delivery flags are not an authentication or anti-replay mechanism: a live retained publication may arrive without the retain flag, and plain UI button payloads have no freshness nonce. Before any hardware MQTT operation, design authenticated, time-limited, replay-resistant commands and broker ACLs plus a physical fail-safe.
 
 Eight offline unit tests passed on Linux using FakeController (both source blob SHAs matched GitHub). The Paho/Mosquitto integration, WB UI, shared actual Controller and end-to-end HTTP/IPC flow have not been exercised for this launcher. No live RF.
+
+## Autonomous demo deployment (Linux / WB7)
+
+Build from a trusted checkout, as an ordinary user where possible. The package uses only selected Python files, static UI, a compiled native mock and the demo service/config. No live radio or persistent counter ledger is packaged. Build directly on the target architecture; do not copy an x86 binary to ARM. Python 3.9+, a C++11 compiler and Paho MQTT are required for deployment. Install missing dependencies yourself after reviewing the target Debian release (`g++`, `python3`, `python3-paho-mqtt`; an existing trusted local broker is required). No script installs packages or changes the broker.
+
+```sh
+python3 -B wirenboard/tests/test_package_demo.py -v
+python3 -B wirenboard/package_demo.py --output ./wb7-demo-package
+# On the target, explicitly as root, with a trusted package:
+sh wirenboard/install.sh --install-demo ./wb7-demo-package
+systemctl start tractor-wb7-demo.service
+systemctl status tractor-wb7-demo.service
+journalctl -u tractor-wb7-demo.service -n 100 --no-pager
+```
+
+The installer refuses an existing app/unit and does not enable or start it. Installed files: `/opt/tractor-wb7-demo`, unit `/etc/systemd/system/tractor-wb7-demo.service`. Root-owned `/opt/tractor-wb7-demo/demo.env` sets HTTP_PORT=8766 and MQTT_PORT=1883; edit ports and restart to apply. DynamicUser, PrivateDevices, read-only filesystem and no added privileges isolate the demo. HTTP and MQTT client use loopback; this is not broker ACL/TLS. Do not install from an untrusted package or run simultaneous install/remove operations. Once verified on the target, opt-in autostart with `systemctl enable tractor-wb7-demo.service`. Stop with `systemctl stop tractor-wb7-demo.service`. No automatic restart is configured. Access the web UI through an SSH tunnel to port 8766, not an exposed HTTP listener.
+
+Remove explicitly as root:
+```sh
+sh wirenboard/uninstall.sh --remove-demo
+```
+
+This removes only the recognized demo unit and application (including its demo.env); save custom port configuration first. No broker configuration or retained topics are deleted. Retained metadata may remain visible offline. A firmware update can remove third-party software outside /mnt/data; keep trusted checkout and configuration backup in /mnt/data and rebuild/reinstall afterwards as needed. See [WB7 firmware update](https://wiki.wirenboard.com/wiki/Wiren_Board_7_Firmware_Update).
+
+Optional broker integration test (requires Mosquitto and Paho, starts a separate temporary loopback broker on a free port, no production broker or hardware):
+```sh
+python3 -B wirenboard/tests/test_mqtt_e2e.py -v
+```
+
+Optional `examples/wb_rules_monitor.js` logs simulated device status changes; no motion commands, no automatic installation. Review and manually add via WB rules editor only if desired.
+
+Verified: five package tests with fixture Python/UI and genuine native C++ sources, systemd-analyze verify (exit 0), both shell syntax checks and missing-argument refusals. Privileged install/uninstall, target systemd runtime, full application package, broker integration, wb-rules and ARM remain unverified. No RF transmission.
