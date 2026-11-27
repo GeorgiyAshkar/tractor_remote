@@ -147,3 +147,19 @@ c++ -std=c++11 -Wall -Wextra -Werror wirenboard/tests/test_bounded_tx.cpp -o /tm
 ```
 
 Verified 14/14 mock scenarios on Linux x86_64 (three file blob SHAs match GitHub). No live RF. Caller-supplied mock timestamps do not account for actual ioctl latency; production must recheck monotonic deadlines after I/O and before CE. See [HARDWARE_RU.md](HARDWARE_RU.md) for hardware requirements, independent RF interlock concept, documentation links and acceptance gates. Exact wiring and parts remain unapproved until the controller revision and power budget are confirmed.
+
+## Iteration 8: independent encoder validation and firmware/TX integration (offline)
+
+The complete existing encoder test passed on Linux x86_64: 720 pairs / 1440 frames, nine actions, CRC, PID, channel, payload and counter wrap, plus 11 rejected invalid arguments. All six exact source Git blob SHAs matched the branch. Run:
+
+```sh
+python3 -B wirenboard/tests/test_native_encoder.py -v
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/tests/test_bounded_tx.cpp -o /tmp/wb7-tx-test
+/tmp/wb7-tx-test
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/tests/test_tx_firmware.cpp -o /tmp/wb7-tx-fw
+for scenario in normal heartbeat warming ce_delay completion_delay full deadline; do
+    /tmp/wb7-tx-fw "$scenario" || exit 1
+done
+```
+
+All 14 existing register mock scenarios and seven new integration scenarios passed. The new test compiles the unchanged Arduino `.ino` with a test-only `TxRadio` adapter backed by `BoundedTx` and a virtual-clock register bus. Clock/permit callbacks recheck after simulated power-up, FIFO writes and completion reads and around CE; null callbacks are for legacy deterministic mocks only. The test adapter is not linked to the daemon or physical devices. If power-up consumes part of the firmware's warmup interval, the test adapter rejects the premature pair and stops; real scheduling must be aligned to actual hardware time. CE latency detected after the CE call cannot retroactively prevent RF, and the original firmware's shutdown acknowledgement must not be reused as physical proof on failed GPIO/SPI. Production hardware interlock, fault reporting, ARM and full end-to-end integration remain required.
