@@ -101,7 +101,8 @@ class BrokerIntegration(unittest.TestCase):
             client.publish(DEVICE + "enabled/on", b"1", qos=0)
             self.wait(lambda: values.get(DEVICE + "enabled") == b"1")
             client.publish(DEVICE + "forward/on", b"1", qos=0)
-            self.wait(lambda: values.get(DEVICE + "last_action") == b"forward")
+            self.wait(lambda: values.get(DEVICE + "last_action") == b"forward"
+                      and values.get(DEVICE + "active") == b"1")
             self.wait(lambda: values.get(DEVICE + "active") == b"0")
             with urlopen("http://127.0.0.1:{}/api/status".format(http_port), timeout=2) as response:
                 status = json.load(response)
