@@ -17,7 +17,7 @@ def run_mqtt(bridge, port, stop):
     if hasattr(mqtt, "CallbackAPIVersion"):
         kwargs["callback_api_version"] = mqtt.CallbackAPIVersion.VERSION1
     client = mqtt.Client(**kwargs)
-    client.will_set(topic("Online"), "0", qos=1, retain=True)
+    client.will_set(topic("online"), "0", qos=1, retain=True)
     last = {}
     connected = False
 
@@ -36,7 +36,7 @@ def run_mqtt(bridge, port, stop):
         bridge.set_online(False)
         for name, value in metadata():
             publish(name, value)
-        publish(topic("Online"), "0", qos=1)
+        publish(topic("online"), "0", qos=1)
         result, _ = client.subscribe([(name, 0) for name in command_topics()])
         if result != mqtt.MQTT_ERR_SUCCESS:
             stop.set()
@@ -88,7 +88,7 @@ def run_mqtt(bridge, port, stop):
             # Explicit offline snapshot; retained Online also has a broker LWT.
             try:
                 for key, value in bridge.values().items():
-                    if key in ("Online", "Ready", "Enabled", "Active"):
+                    if key in ("online", "ready", "enabled", "active"):
                         publish(topic(key), value, qos=1)
                 deadline = time.monotonic() + 0.2
                 while time.monotonic() < deadline:
