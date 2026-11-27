@@ -1,0 +1,33 @@
+[Unit]
+Description=Huina HN1594 WB7 RF-disabled simulation
+After=network.target mosquitto.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/tractor-wb7-demo
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONPATH=
+Environment=HTTP_PORT=8766 MQTT_PORT=1883
+EnvironmentFile=/opt/tractor-wb7-demo/demo.env
+ExecStart=/usr/bin/python3 -B -m wirenboard.simulated_mqtt --binary /opt/tractor-wb7-demo/bin/simulate_daemon --port ${HTTP_PORT} --mqtt-port ${MQTT_PORT}
+Restart=no
+TimeoutStopSec=5s
+KillMode=mixed
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
