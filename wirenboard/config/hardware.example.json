@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "mode": "inventory-only",
+  "revision": null,
+  "model": null,
+  "spi_device": null,
+  "spi_sysfs_target": null,
+  "gpio_device": null,
+  "gpio_label": null,
+  "ce_offset": null,
+  "ce_name": null
+}
