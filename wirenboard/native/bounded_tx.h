@@ -13,8 +13,10 @@ enum class TxResult { ok, waiting, complete, rejected, fault };
 
 class BoundedTx {
     TxBus& bus_;
+    uint64_t (*clock_)();
+    bool (*permit_)();
     TxState state_ = TxState::off;
-    uint64_t start_ = 0, pair_ = 0, last_ = 0;
+    uint64_t start_ = 0, warm_ = 0, pair_ = 0, last_ = 0;
     unsigned frames_ = 0;
     bool clockKnown_ = false;
     bool readEquals(uint8_t reg, uint8_t expected) {
@@ -42,8 +44,13 @@ class BoundedTx {
         clockKnown_ = true;
         return true;
     }
+    uint64_t sample(uint64_t fallback) const { return clock_ ? clock_() : fallback; }
+    bool permitted() const { return !permit_ || permit_(); }
 public:
-    explicit BoundedTx(TxBus& bus) : bus_(bus) {}
+    // Null callbacks are for deterministic legacy mock tests only.
+    explicit BoundedTx(TxBus& bus, uint64_t (*clock)() = nullptr,
+                       bool (*permit)() = nullptr)
+        : bus_(bus), clock_(clock), permit_(permit) {}
     BoundedTx(const BoundedTx&) = delete;
     BoundedTx& operator=(const BoundedTx&) = delete;
     TxState state() const { return state_; }
@@ -67,6 +74,8 @@ public:
             !writeOne(bus_, 0x00, 0x72) || !readEquals(0x05, channel) ||
             !readEquals(0x00, 0x72)) return fail();
         start_ = now;
+        warm_ = sample(now);
+        if (!timeValid(warm_) || warm_ - start_ >= 1000000 || !permitted()) return fail();
         frames_ = 0;
         state_ = TxState::warming;
         return TxResult::ok;
@@ -77,7 +86,7 @@ public:
         if (!timeValid(now)) return fail();
         if (now - start_ >= 1000000) return stop();
         if (state_ == TxState::warming) {
-            if (now - start_ < 5000) return TxResult::waiting;
+            if (now - warm_ < 5000) return TxResult::waiting;
             state_ = TxState::ready;
             return TxResult::ok;
         }
@@ -87,6 +96,9 @@ public:
             uint8_t fifo = 0, status = 0;
             if (!bus_.read(0x17, &fifo, 1) || !bus_.read(0x07, &status, 1))
                 return fail();
+            const uint64_t observed = sample(now);
+            if (!timeValid(observed) || observed - pair_ >= 2000 ||
+                observed - start_ >= 1000000 || !permitted()) return fail();
             if ((status & 0x10) != 0) return fail(); // unexpected MAX_RT
             if (!(fifo & 0x10) || !(status & 0x20)) return TxResult::waiting;
             if (!bus_.ceLow()) return fail();
@@ -107,8 +119,15 @@ public:
         if (!bus_.ceLow() || !bus_.command(0xe1) || !empty() ||
             !writeOne(bus_, 0x07, 0x70) || !bus_.enqueue(a, size) ||
             !bus_.enqueue(b, size)) return fail();
+        // Recheck authorization and actual elapsed time AFTER queue I/O.
+        const uint64_t beforeCe = sample(now);
+        if (!timeValid(beforeCe) || beforeCe - start_ > 995000 ||
+            (frames_ && beforeCe - pair_ < 10000) || !permitted()) return fail();
         if (!bus_.ceHigh()) return fail();
-        pair_ = now;
+        const uint64_t afterCe = sample(beforeCe);
+        if (!timeValid(afterCe) || afterCe - beforeCe >= 2000 ||
+            afterCe - start_ >= 1000000 || !permitted()) return fail();
+        pair_ = beforeCe;
         frames_ += 2;
         state_ = TxState::pending;
         return TxResult::ok;
