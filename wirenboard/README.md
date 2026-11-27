@@ -73,3 +73,34 @@ Verified on Linux x86_64: 8 deterministic trace tests and 6 IPC tests (all 14 pa
 ```sh
 python3 -B -m unittest discover -s wirenboard/tests -p 'test_*.py' -v
 ```
+
+## MQTT virtual device (native simulation only)
+
+The experimental launcher starts one existing Controller, the localhost HTTP API and a local MQTT client. It publishes `/devices/huina_1594_sim` using [WB MQTT conventions](https://github.com/wirenboard/conventions): JSON metadata, legacy type/readonly/order metadata, lowercase control IDs, and exact writable `/on` subscriptions. It does not install or reconfigure Mosquitto.
+
+On a trusted development machine or WB7 with an existing local test broker, Python 3.9+, C++11 and Paho MQTT (Debian package `python3-paho-mqtt`):
+
+```sh
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/native/simulate_daemon.cpp -o /tmp/wb7-sim-daemon
+python3 -B wirenboard/tests/test_mqtt_device.py -v
+python3 -B -m wirenboard.simulated_mqtt --binary /tmp/wb7-sim-daemon --port 8766 --mqtt-port 1883
+```
+
+HTTP remains on `127.0.0.1:8766`. MQTT connects to `127.0.0.1`; this does **not** prevent other clients from accessing an externally exposed broker. Never expose an unauthenticated broker to untrusted networks. This demo does not configure broker ACL/TLS or support production motion.
+
+Inspect the topics:
+```sh
+mosquitto_sub -h 127.0.0.1 -t '/devices/huina_1594_sim/#' -v
+```
+Send only explicitly intended simulated operations (do not use `-r`):
+```sh
+mosquitto_pub -h 127.0.0.1 -q 0 -t /devices/huina_1594_sim/controls/enabled/on -m 1
+mosquitto_pub -h 127.0.0.1 -q 0 -t /devices/huina_1594_sim/controls/forward/on -m 1
+mosquitto_pub -h 127.0.0.1 -q 0 -t /devices/huina_1594_sim/controls/stop/on -m 1
+```
+
+Read-only controls: `online`, `mode`, `ready`, `active`, `last_action`, `error`. Writable: `enabled` (0/1), `stop` and nine motion buttons (1). Button requests are stateless, not retained by the bridge; visibility of metadata-only pushbuttons must be verified on actual WB UI. State and metadata are retained. Read `online` first; on abrupt loss other retained values may be stale. A broker last will publishes `online=0`.
+
+The bridge rejects hardware mode and persistent counters. Each button requests one 200 ms simulated control lease (release at deadline; inherited 350 ms Controller expiry is a fallback), not an exact physical motion duration. No renewal or overlap; web ownership is not preempted except explicit global STOP. MQTT enable is separate from web enable, tied to the current board token, and is cleared on disconnect/reconnect, STOP or board change. Enabling MQTT also confirms the shared demo power. Disabling MQTT only releases its own operation; it does not disable an independent web owner. Clean session, QoS 0 commands, no automatic reconnect. The launcher is intentionally demo only. MQTT 3.1.1 retain/dup delivery flags are not an authentication or anti-replay mechanism: a live retained publication may arrive without the retain flag, and plain UI button payloads have no freshness nonce. Before any hardware MQTT operation, design authenticated, time-limited, replay-resistant commands and broker ACLs plus a physical fail-safe.
+
+Eight offline unit tests passed on Linux using FakeController (both source blob SHAs matched GitHub). The Paho/Mosquitto integration, WB UI, shared actual Controller and end-to-end HTTP/IPC flow have not been exercised for this launcher. No live RF.
