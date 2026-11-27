@@ -136,3 +136,14 @@ python3 -B wirenboard/tests/test_mqtt_e2e.py -v
 Optional `examples/wb_rules_monitor.js` logs simulated device status changes; no motion commands, no automatic installation. Review and manually add via WB rules editor only if desired.
 
 Verified: five package tests with fixture Python/UI and genuine native C++ sources, systemd-analyze verify (exit 0), both shell syntax checks and missing-argument refusals. Privileged install/uninstall, target systemd runtime, full application package, broker integration, wb-rules and ARM remain unverified. No RF transmission.
+
+## Experimental register-level TX candidate (mock only)
+
+`native/bounded_tx.h` uses an abstract TxBus and the existing idle profile. It is intentionally not linked into the native daemon or connected to real Linux SPI/GPIO. It models a two-frame queue, power-up delay, completion/status checks, burst bounds, shutdown and latched faults. Run:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -Werror wirenboard/tests/test_bounded_tx.cpp -o /tmp/wb7-tx-test
+/tmp/wb7-tx-test
+```
+
+Verified 14/14 mock scenarios on Linux x86_64 (three file blob SHAs match GitHub). No live RF. Caller-supplied mock timestamps do not account for actual ioctl latency; production must recheck monotonic deadlines after I/O and before CE. See [HARDWARE_RU.md](HARDWARE_RU.md) for hardware requirements, independent RF interlock concept, documentation links and acceptance gates. Exact wiring and parts remain unapproved until the controller revision and power budget are confirmed.
