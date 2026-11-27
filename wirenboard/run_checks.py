@@ -62,6 +62,10 @@ def main(argv=None):
                 continue
             run('syntax_' + name, ['sh', '-n', 'wirenboard/' + name + '.sh'])
         if not args.core:
+            legacy = str(Path(tmp) / 'legacy_firmware')
+            if run('build_legacy_firmware', [compiler, '-std=c++11', '-Wall', '-Wextra', '-Werror',
+                                             'rf_nano_controller/tests/test_controller_firmware.cpp', '-o', legacy]):
+                run('legacy_firmware', [legacy])
             python('legacy_web', '-m', 'unittest', 'discover', '-s', 'web_control', '-p', 'test_*.py', '-v')
             python('legacy_frontend', 'web_control/tests/test_frontend.py', '-v')
             python('legacy_packets', 'rf_nano_controller/tests/verify_packets.py', '-v')
