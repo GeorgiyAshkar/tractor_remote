@@ -163,3 +163,16 @@ done
 ```
 
 All 14 existing register mock scenarios and seven new integration scenarios passed. The new test compiles the unchanged Arduino `.ino` with a test-only `TxRadio` adapter backed by `BoundedTx` and a virtual-clock register bus. Clock/permit callbacks recheck after simulated power-up, FIFO writes and completion reads and around CE; null callbacks are for legacy deterministic mocks only. The test adapter is not linked to the daemon or physical devices. If power-up consumes part of the firmware's warmup interval, the test adapter rejects the premature pair and stops; real scheduling must be aligned to actual hardware time. CE latency detected after the CE call cannot retroactively prevent RF, and the original firmware's shutdown acknowledgement must not be reused as physical proof on failed GPIO/SPI. Production hardware interlock, fault reporting, ARM and full end-to-end integration remain required.
+
+## Unified regression and CI
+
+Run on Linux from the repository root (no real RF):
+
+```sh
+python3 -B wirenboard/run_checks.py --core --json-report wb7-core.json
+python3 -B wirenboard/run_checks.py --json-report wb7-regression.json
+```
+
+Core is deliberately limited to the encoder, deterministic simulator, IPC, fake-controller MQTT tests, package fixtures, bounded TX and firmware/TX integration, plus shell syntax checks for install/remove. Full also runs idle probe, HTTP, private-broker MQTT E2E, original Arduino firmware boundary tests, legacy web/frontend/packet/capture tests, systemd verification and actual checkout packaging. Install g++, clang, Mosquitto, Paho MQTT, a JavaScriptCore CLI (`jsc`) and systemd-analyze for Full. The runner treats skipped or empty unittest suites as failures rather than silently passing them; missing files/dependencies therefore fail the relevant stage. Neither mode performs privileged installation or hardware transmission.
+
+The Core run on the restored Linux x86_64 subset passed all 17 stages (29 Python unittest, 21 C++ mock scenarios plus compilation/shell stages). GitHub Actions workflow `.github/workflows/wb7-regression.yml` is configured to run Full on pushes to `feature/wirenboard7` or manual dispatch, with JSON report artifact. CI execution result is not yet verified. The initial locally tested runner SHA matched GitHub; an additional Full-only original Arduino test stage was subsequently added. Full checkout, physical WB7/ARM and RF validation remain pending.
