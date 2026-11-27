@@ -5,26 +5,26 @@ import time
 
 DEVICE = "/devices/huina_1594_sim"
 ACTIONS = {
-    "Forward": ("forward", "Вперёд"),
-    "LeftForward": ("left_forward", "Левая гусеница вперёд"),
-    "LeftBackward": ("left_backward", "Левая гусеница назад"),
-    "RightForward": ("right_forward", "Правая гусеница вперёд"),
-    "RightBackward": ("right_backward", "Правая гусеница назад"),
-    "TowerLeft": ("tower_left", "Башня влево"),
-    "TowerRight": ("tower_right", "Башня вправо"),
-    "BoomUp": ("boom_up", "Стрела вверх"),
-    "BoomDown": ("boom_down", "Стрела вниз"),
+    "forward": ("forward", "Вперёд"),
+    "left_forward": ("left_forward", "Левая гусеница вперёд"),
+    "left_backward": ("left_backward", "Левая гусеница назад"),
+    "right_forward": ("right_forward", "Правая гусеница вперёд"),
+    "right_backward": ("right_backward", "Правая гусеница назад"),
+    "tower_left": ("tower_left", "Башня влево"),
+    "tower_right": ("tower_right", "Башня вправо"),
+    "boom_up": ("boom_up", "Стрела вверх"),
+    "boom_down": ("boom_down", "Стрела вниз"),
 }
 PULSE_SECONDS = 0.2
 CELLS = {
-    "Online": ("switch", True, "MQTT online"),
-    "Mode": ("text", True, "Режим"),
-    "Ready": ("switch", True, "Симулятор готов"),
-    "Enabled": ("switch", False, "Разрешение MQTT (демо)"),
-    "Active": ("switch", True, "Имитация передачи"),
-    "LastAction": ("text", True, "Последняя команда"),
-    "Error": ("text", True, "Ошибка"),
-    "Stop": ("pushbutton", False, "СТОП"),
+    "online": ("switch", True, "MQTT online"),
+    "mode": ("text", True, "Режим"),
+    "ready": ("switch", True, "Симулятор готов"),
+    "enabled": ("switch", False, "Разрешение MQTT (демо)"),
+    "active": ("switch", True, "Имитация передачи"),
+    "last_action": ("text", True, "Последняя команда"),
+    "error": ("text", True, "Ошибка"),
+    "stop": ("pushbutton", False, "СТОП"),
     **{key: ("pushbutton", False, label) for key, (_, label) in ACTIONS.items()},
 }
 
@@ -102,7 +102,7 @@ class DemoBridge:
         if payload not in (b"0", b"1"):
             return False
         key = name[len(DEVICE + "/controls/"):-3]
-        if key != "Enabled" and payload != b"1":
+        if key != "enabled" and payload != b"1":
             return False
         with self.controller.lock:
             try:
@@ -110,10 +110,10 @@ class DemoBridge:
                 status = self.controller.status()
                 token = status["board"]["token"]
                 owner = status["control"]["owner"]
-                if key == "Stop":
+                if key == "stop":
                     self.controller.stop(self.client_id, self.next_seq())
                     self.enabled_token = self.deadline = None
-                elif key == "Enabled":
+                elif key == "enabled":
                     if payload == b"0":
                         self.enabled_token = None
                         self._release()
@@ -142,12 +142,11 @@ class DemoBridge:
             self.tick()
             status = self.controller.status()
             return {
-                "Online": "1" if self.online else "0",
-                "Mode": "SIMULATION - RF disabled",
-                "Ready": "1" if self.online and status["board"]["state"] == "ready" else "0",
-                "Enabled": "1" if self.enabled_token is not None else "0",
-                "Active": "1" if status["control"]["transmitting"] else "0",
-                "LastAction": self.last_action,
-                "Error": self.error,
-                **{key: "0" for key in ("Stop", *ACTIONS)},
+                "online": "1" if self.online else "0",
+                "mode": "SIMULATION - RF disabled",
+                "ready": "1" if self.online and status["board"]["state"] == "ready" else "0",
+                "enabled": "1" if self.enabled_token is not None else "0",
+                "active": "1" if status["control"]["transmitting"] else "0",
+                "last_action": self.last_action,
+                "error": self.error,
             }
