@@ -148,7 +148,10 @@ int main(int argc, char** argv) {
         IdleBus bus(argv[2], argv[3], offset);
         const bool configured = wb7::configureIdle(bus);
         const bool stopped = wb7::safeIdle(bus);
-        if (!configured || !stopped) {
+        uint8_t config = 0, fifo = 0;
+        const bool verifiedIdle = bus.read(0x00, &config, 1) && config == 0x70 &&
+            bus.read(0x17, &fifo, 1) && (fifo & 0x10) != 0;
+        if (!configured || !stopped || !verifiedIdle) {
             std::fprintf(stderr, "idle configuration/readback or cleanup failed; disconnect radio power\n");
             return 1;
         }
