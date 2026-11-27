@@ -13,6 +13,13 @@ uname -r
 command -v python3 >/dev/null && python3 --version
 section "SPI nodes and buses"
 ls -ld /dev/spidev* /sys/class/spi_master/* /sys/bus/spi/devices/* 2>/dev/null || :
+section "SPI identity (sysfs only)"
+for entry in /sys/class/spidev/spidev*; do
+    [ -e "$entry" ] || continue
+    printf '%s -> ' "/dev/${entry##*/}"
+    readlink -f "$entry/device" || :
+    show "$entry/dev"
+done
 section "GPIO chip metadata"
 ls -ld /dev/gpiochip* 2>/dev/null || :
 if command -v gpioinfo >/dev/null; then gpioinfo; else printf 'gpioinfo unavailable\n'; fi
